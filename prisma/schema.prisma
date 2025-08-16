@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?  @unique
+  avatar    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 關聯
+  createdRooms Room[] @relation("RoomCreator")
+  participations Participant[]
+  answers     Answer[]
+
+  @@map("users")
+}
+
+model Room {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  name        String
+  description String?
+  maxPlayers  Int         @default(15)
+  status      RoomStatus  @default(WAITING)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // 關聯
+  creatorId    String
+  creator      User           @relation("RoomCreator", fields: [creatorId], references: [id])
+  participants Participant[]
+  questions    Question[]
+  gameSessions GameSession[]
+
+  @@map("rooms")
+}
+
+model Question {
+  id          String       @id @default(cuid())
+  title       String
+  content     String
+  type        QuestionType @default(MULTIPLE_CHOICE)
+  timeLimit   Int          @default(30) // 秒
+  points      Int          @default(100)
+  order       Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // 關聯
+  roomId  String
+  room    Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  options Option[]
+  answers Answer[]
+
+  @@map("questions")
+}
+
+model Option {
+  id        String   @id @default(cuid())
+  content   String
+  isCorrect Boolean  @default(false)
+  order     Int
+  createdAt DateTime @default(now())
+
+  // 關聯
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers    Answer[]
+
+  @@map("options")
+}
+
+model Participant {
+  id        String            @id @default(cuid())
+  nickname  String
+  score     Int               @default(0)
+  status    ParticipantStatus @default(JOINED)
+  joinedAt  DateTime          @default(now())
+
+  // 關聯
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+  roomId String
+  room   Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roomId])
+  @@map("participants")
+}
+
+model GameSession {
+  id              String        @id @default(cuid())
+  status          GameStatus    @default(NOT_STARTED)
+  currentQuestion Int?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime      @default(now())
+
+  // 關聯
+  roomId String @unique
+  room   Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@map("game_sessions")
+}
+
+model Answer {
+  id          String   @id @default(cuid())
+  timeSpent   Int      // 毫秒
+  points      Int      @default(0)
+  answeredAt  DateTime @default(now())
+
+  // 關聯
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+  optionId   String
+  option     Option   @relation(fields: [optionId], references: [id])
+
+  @@unique([userId, questionId])
+  @@map("answers")
+}
+
+enum RoomStatus {
+  WAITING
+  PLAYING
+  FINISHED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+}
+
+enum ParticipantStatus {
+  JOINED
+  READY
+  PLAYING
+  FINISHED
+}
+
+enum GameStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PAUSED
+  FINISHED
+}
